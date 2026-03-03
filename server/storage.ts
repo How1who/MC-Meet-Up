@@ -6,6 +6,7 @@ export interface IStorage {
   getUser(id: number): Promise<User | undefined>;
   getUserByUsername(username: string): Promise<User | undefined>;
   createUser(user: InsertUser): Promise<User>;
+  updateUser(id: number, updates: Partial<InsertUser>): Promise<User>;
   
   createMatch(match: InsertMatch): Promise<Match>;
   getMatch(id: number): Promise<Match | undefined>;
@@ -13,6 +14,9 @@ export interface IStorage {
   
   createMessage(message: InsertMessage): Promise<Message>;
   getMessagesByMatchId(matchId: number): Promise<Message[]>;
+  
+  createFriendRequest(senderId: number, receiverId: number): Promise<void>;
+  getFriendRequest(senderId: number, receiverId: number): Promise<any>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -28,6 +32,11 @@ export class DatabaseStorage implements IStorage {
 
   async createUser(insertUser: InsertUser): Promise<User> {
     const [user] = await db.insert(users).values(insertUser).returning();
+    return user;
+  }
+
+  async updateUser(id: number, updates: Partial<InsertUser>): Promise<User> {
+    const [user] = await db.update(users).set(updates).where(eq(users.id, id)).returning();
     return user;
   }
 
@@ -56,6 +65,23 @@ export class DatabaseStorage implements IStorage {
 
   async getMessagesByMatchId(matchId: number): Promise<Message[]> {
     return await db.select().from(messages).where(eq(messages.matchId, matchId)).orderBy(messages.createdAt);
+  }
+
+  async createFriendRequest(senderId: number, receiverId: number): Promise<void> {
+    // Import friendRequests inside method to avoid potential issues if it was moved
+    const { friendRequests } = await import("@shared/schema");
+    await db.insert(friendRequests).values({ senderId, receiverId }).returning();
+  }
+
+  async getFriendRequest(senderId: number, receiverId: number): Promise<any> {
+    const { friendRequests } = await import("@shared/schema");
+    const [req] = await db.select().from(friendRequests).where(
+      and(
+        eq(friendRequests.senderId, senderId),
+        eq(friendRequests.receiverId, receiverId)
+      )
+    );
+    return req;
   }
 }
 

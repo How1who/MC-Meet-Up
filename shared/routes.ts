@@ -17,8 +17,28 @@ export const api = {
         201: z.custom<typeof users.$inferSelect>(),
         400: errorSchemas.validation,
       },
+    },
+    update: {
+      method: 'PATCH' as const,
+      path: '/api/users/:id' as const,
+      input: insertUserSchema.partial(),
+      responses: {
+        200: z.custom<typeof users.$inferSelect>(),
+        404: errorSchemas.notFound,
+      },
     }
   },
+  friends: {
+    sendRequest: {
+      method: 'POST' as const,
+      path: '/api/friends/request' as const,
+      input: z.object({ senderId: z.number(), receiverId: z.number() }),
+      responses: {
+        201: z.object({ success: z.boolean() }),
+        400: errorSchemas.validation,
+      },
+    }
+  }
 };
 
 export function buildUrl(path: string, params?: Record<string, string | number>): string {

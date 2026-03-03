@@ -3,12 +3,14 @@ import { useLocation } from "wouter";
 import { useChatWebSocket } from "@/hooks/use-websocket";
 import { McButton, McInput, McPanel, McSpinner } from "@/components/McComponents";
 import type { User } from "@shared/schema";
-import { Send, Users, XSquare, LogOut } from "lucide-react";
+import { Send, Users, XSquare, LogOut, UserPlus, CheckCircle } from "lucide-react";
+import { apiRequest } from "@/lib/queryClient";
 
 export default function Chat() {
   const [, setLocation] = useLocation();
   const [user, setUser] = useState<User | null>(null);
   const [draft, setDraft] = useState("");
+  const [friendRequested, setFriendRequested] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -30,6 +32,12 @@ export default function Chat() {
     disconnectMatch,
   } = useChatWebSocket(user?.id || null);
 
+  useEffect(() => {
+    if (status === "matched") {
+      setFriendRequested(false);
+    }
+  }, [status]);
+
   // Auto scroll chat to bottom
   useEffect(() => {
     if (scrollRef.current) {
@@ -42,6 +50,19 @@ export default function Chat() {
     if (!draft.trim()) return;
     sendMessage(draft.trim());
     setDraft("");
+  };
+
+  const handleAddFriend = async () => {
+    if (!user || !partner) return;
+    try {
+      await apiRequest("POST", "/api/friends/request", {
+        senderId: user.id,
+        receiverId: partner.id
+      });
+      setFriendRequested(true);
+    } catch (error) {
+      console.error("Failed to send friend request:", error);
+    }
   };
 
   const handleLogout = () => {
@@ -57,8 +78,11 @@ export default function Chat() {
       <header className="bg-[#c6c6c6] border-b-4 border-[#555] p-4 flex justify-between items-center z-10 shrink-0 shadow-lg">
         <div className="flex items-center gap-4">
           <h1 className="font-display text-xl hidden sm:block text-[#111]">MC MEETUP</h1>
-          <div className="mc-panel-inset px-3 py-1 text-sm font-display bg-[#313131]">
-            <span className="text-green-400">PLAYING AS:</span> {user.username}
+          <div className="mc-panel-inset px-3 py-1 text-sm font-display bg-[#313131] flex gap-4">
+            <div><span className="text-green-400">PLAYING AS:</span> {user.username}</div>
+            {user.traits && user.traits.length > 0 && (
+              <div className="hidden md:block"><span className="text-blue-400">TRAITS:</span> {user.traits.join(", ")}</div>
+            )}
           </div>
         </div>
         <McButton onClick={handleLogout} className="!py-2 !px-4 !text-xs bg-[#e74c3c] hover:bg-[#c0392b]">
@@ -84,11 +108,14 @@ export default function Chat() {
 
           {/* Idle State */}
           {(status === "idle" || status === "connected" || status === "disconnected") && (
-            <div className="flex-1 flex flex-col items-center justify-center space-y-8 animate-in fade-in">
+            <div className="flex-1 flex flex-col items-center justify-center space-y-8 animate-in fade-in text-center">
               <Users className="w-24 h-24 opacity-50" />
-              <h2 className="font-display text-xl text-center text-[#3c3c3c]">
+              <h2 className="font-display text-xl text-[#3c3c3c]">
                 {status === "disconnected" ? "CONNECTING TO SERVER..." : "READY TO CHAT?"}
               </h2>
+              <p className="font-body text-xl max-w-md">
+                We'll try to match you with players who have the traits you're looking for!
+              </p>
               <McButton 
                 onClick={joinQueue} 
                 disabled={status === "disconnected"}
@@ -107,6 +134,18 @@ export default function Chat() {
                 <h3 className="font-display text-sm md:text-base">
                   CHAT WITH <span className="text-blue-800">{partner?.username.toUpperCase()}</span>
                 </h3>
+                
+                <McButton 
+                  onClick={handleAddFriend} 
+                  disabled={friendRequested}
+                  className={`!py-1 !px-3 !text-[10px] ${friendRequested ? "bg-[#528d36]" : "bg-[#3498db]"}`}
+                >
+                  {friendRequested ? (
+                    <><CheckCircle className="w-3 h-3 mr-1" /> REQUESTED</>
+                  ) : (
+                    <><UserPlus className="w-3 h-3 mr-1" /> ADD FRIEND</>
+                  )}
+                </McButton>
               </div>
 
               {/* Chat Log */}

@@ -29,12 +29,36 @@ export async function registerRoutes(
     }
   });
 
+  app.patch(api.users.update.path, async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      const input = api.users.update.input.parse(req.body);
+      const user = await storage.updateUser(id, input);
+      res.json(user);
+    } catch (err) {
+      res.status(400).json({ message: "Update failed" });
+    }
+  });
+
+  app.post(api.friends.sendRequest.path, async (req, res) => {
+    try {
+      const { senderId, receiverId } = api.friends.sendRequest.input.parse(req.body);
+      const existing = await storage.getFriendRequest(senderId, receiverId);
+      if (existing) {
+        return res.status(400).json({ message: "Request already sent" });
+      }
+      await storage.createFriendRequest(senderId, receiverId);
+      res.status(201).json({ success: true });
+    } catch (err) {
+      res.status(400).json({ message: "Failed to send request" });
+    }
+  });
+
   const wss = new WebSocketServer({ server: httpServer, path: '/ws' });
 
-  // Matching queue
   const waitingUsers: Set<number> = new Set();
   const clients: Map<number, WebSocket> = new Map();
-  const activeMatches: Map<number, number> = new Map(); // userId -> matchId
+  const activeMatches: Map<number, number> = new Map();
 
   wss.on('connection', (ws) => {
     let currentUserId: number | null = null;
@@ -50,47 +74,64 @@ export async function registerRoutes(
           clients.set(currentUserId, ws);
           
           if (waitingUsers.size > 0) {
-            // Find a partner
-            const iterator = waitingUsers.values();
-            const partnerId = iterator.next().value;
-            waitingUsers.delete(partnerId);
-            
-            // Create match in DB
-            const match = await storage.createMatch({
-              user1Id: partnerId,
-              user2Id: currentUserId,
-              status: "active"
-            });
-            
-            activeMatches.set(partnerId, match.id);
-            activeMatches.set(currentUserId, match.id);
-            
-            const partnerSocket = clients.get(partnerId);
-            
-            const user1 = await storage.getUser(partnerId);
             const user2 = await storage.getUser(currentUserId);
+            let partnerId: number | null = null;
             
-            if (partnerSocket && user1 && user2) {
-              partnerSocket.send(JSON.stringify({
-                type: 'matchFound',
-                payload: { matchId: match.id, partner: { id: user2.id, username: user2.username } }
-              }));
-              ws.send(JSON.stringify({
-                type: 'matchFound',
-                payload: { matchId: match.id, partner: { id: user1.id, username: user1.username } }
-              }));
+            for (const id of waitingUsers) {
+              const u1 = await storage.getUser(id);
+              if (!u1 || !user2) continue;
+              
+              const matchByTraits = 
+                (user2.lookingFor?.some(t => u1.traits?.includes(t))) ||
+                (u1.lookingFor?.some(t => user2.traits?.includes(t))) ||
+                (!user2.lookingFor?.length && !u1.lookingFor?.length);
+
+              if (matchByTraits) {
+                partnerId = id;
+                break;
+              }
+            }
+
+            if (!partnerId) {
+              partnerId = waitingUsers.values().next().value;
+            }
+
+            if (partnerId) {
+              waitingUsers.delete(partnerId);
+              
+              const match = await storage.createMatch({
+                user1Id: partnerId,
+                user2Id: currentUserId,
+                status: "active"
+              });
+              
+              activeMatches.set(partnerId, match.id);
+              activeMatches.set(currentUserId, match.id);
+              
+              const partnerSocket = clients.get(partnerId);
+              const user1 = await storage.getUser(partnerId);
+              const u2 = await storage.getUser(currentUserId);
+              
+              if (partnerSocket && user1 && u2) {
+                partnerSocket.send(JSON.stringify({
+                  type: 'matchFound',
+                  payload: { matchId: match.id, partner: { id: u2.id, username: u2.username } }
+                }));
+                ws.send(JSON.stringify({
+                  type: 'matchFound',
+                  payload: { matchId: match.id, partner: { id: user1.id, username: user1.username } }
+                }));
+              }
             }
           } else {
             waitingUsers.add(currentUserId);
           }
         }
-        
         else if (message.type === 'leaveQueue') {
           if (currentUserId) {
             waitingUsers.delete(currentUserId);
           }
         }
-        
         else if (message.type === 'sendMessage') {
           const payload = wsSchemas.send.sendMessage.parse(payloadData);
           const dbMessage = await storage.createMessage({
@@ -114,20 +155,14 @@ export async function registerRoutes(
                   createdAt: dbMessage.createdAt ? dbMessage.createdAt.toISOString() : new Date().toISOString()
                 }
               };
-              
-              if (partnerSocket) {
-                partnerSocket.send(JSON.stringify(messageData));
-              }
-              // Send back to sender too
+              if (partnerSocket) partnerSocket.send(JSON.stringify(messageData));
               ws.send(JSON.stringify(messageData));
             }
           }
         }
-        
         else if (message.type === 'endMatch') {
           const payload = wsSchemas.send.endMatch.parse(payloadData);
           await storage.updateMatchStatus(payload.matchId, 'ended');
-          
           const match = await storage.getMatch(payload.matchId);
           if (match) {
             const partnerId = match.user1Id === payload.userId ? match.user2Id : match.user1Id;
@@ -144,7 +179,6 @@ export async function registerRoutes(
           }
           activeMatches.delete(payload.userId);
         }
-        
       } catch (err) {
         console.error("WebSocket message error:", err);
       }
@@ -154,12 +188,10 @@ export async function registerRoutes(
       if (currentUserId) {
         waitingUsers.delete(currentUserId);
         clients.delete(currentUserId);
-        
         const matchId = activeMatches.get(currentUserId);
         if (matchId) {
           activeMatches.delete(currentUserId);
           await storage.updateMatchStatus(matchId, 'ended');
-          
           const match = await storage.getMatch(matchId);
           if (match) {
             const partnerId = match.user1Id === currentUserId ? match.user2Id : match.user1Id;
