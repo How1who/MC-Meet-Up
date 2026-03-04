@@ -5,8 +5,8 @@ import { z } from "zod";
 export const users = pgTable("users", {
   id: serial("id").primaryKey(),
   username: text("username").notNull(),
-  traits: text("traits").array(), // current user's traits
-  lookingFor: text("looking_for").array(), // traits they want to meet
+  traits: text("traits").array(),
+  lookingFor: text("looking_for").array(),
   createdAt: timestamp("created_at").defaultNow(),
 });
 

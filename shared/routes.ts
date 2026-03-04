@@ -37,6 +37,31 @@ export const api = {
         201: z.object({ success: z.boolean() }),
         400: errorSchemas.validation,
       },
+    },
+    list: {
+      method: 'GET' as const,
+      path: '/api/friends/:userId' as const,
+      responses: {
+        200: z.array(z.custom<typeof users.$inferSelect>()),
+      },
+    }
+  },
+  matches: {
+    history: {
+      method: 'GET' as const,
+      path: '/api/matches/history/:userId' as const,
+      responses: {
+        200: z.array(z.object({
+          id: z.number(),
+          partnerName: z.string(),
+          createdAt: z.string(),
+          messages: z.array(z.object({
+            senderId: z.number(),
+            content: z.string(),
+            createdAt: z.string()
+          }))
+        })),
+      },
     }
   }
 };

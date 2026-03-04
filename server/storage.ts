@@ -17,6 +17,8 @@ export interface IStorage {
   
   createFriendRequest(senderId: number, receiverId: number): Promise<void>;
   getFriendRequest(senderId: number, receiverId: number): Promise<any>;
+  getFriends(userId: number): Promise<User[]>;
+  getMatchHistory(userId: number): Promise<any[]>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -82,6 +84,49 @@ export class DatabaseStorage implements IStorage {
       )
     );
     return req;
+  }
+
+  async getFriends(userId: number): Promise<User[]> {
+    const { friendRequests, users } = await import("@shared/schema");
+    const friendships = await db.select().from(friendRequests).where(
+      and(
+        or(eq(friendRequests.senderId, userId), eq(friendRequests.receiverId, userId)),
+        eq(friendRequests.status, 'accepted')
+      )
+    );
+    
+    const friendIds = friendships.map(f => f.senderId === userId ? f.receiverId : f.senderId);
+    if (friendIds.length === 0) return [];
+    
+    return await db.select().from(users).where(sql`${users.id} IN (${sql.join(friendIds, sql`, `)})`);
+  }
+
+  async getMatchHistory(userId: number): Promise<any[]> {
+    const { matches, users, messages } = await import("@shared/schema");
+    const userMatches = await db.select().from(matches).where(
+      or(eq(matches.user1Id, userId), eq(matches.user2Id, userId))
+    );
+    
+    const history = [];
+    for (const match of userMatches) {
+      const partnerId = match.user1Id === userId ? match.user2Id : match.user1Id;
+      if (!partnerId) continue;
+      
+      const [partner] = await db.select().from(users).where(eq(users.id, partnerId));
+      const matchMessages = await db.select().from(messages).where(eq(messages.matchId, match.id)).orderBy(messages.createdAt);
+      
+      history.push({
+        id: match.id,
+        partnerName: partner?.username || "Unknown",
+        createdAt: match.createdAt?.toISOString() || new Date().toISOString(),
+        messages: matchMessages.map(m => ({
+          senderId: m.senderId,
+          content: m.content,
+          createdAt: m.createdAt?.toISOString() || new Date().toISOString()
+        }))
+      });
+    }
+    return history;
   }
 }
 
