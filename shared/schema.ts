@@ -30,20 +30,15 @@ export const friendRequests = pgTable("friend_requests", {
   id: serial("id").primaryKey(),
   senderId: integer("sender_id").references(() => users.id).notNull(),
   receiverId: integer("receiver_id").references(() => users.id).notNull(),
-  status: text("status").notNull().default("pending"), // pending, accepted, declined
+  status: text("status").notNull().default("accepted"), // auto-accepted as requested
   createdAt: timestamp("created_at").defaultNow(),
 });
 
 export const insertUserSchema = createInsertSchema(users).omit({ id: true, createdAt: true });
-export const insertMatchSchema = createInsertSchema(matches).omit({ id: true, createdAt: true });
-export const insertMessageSchema = createInsertSchema(messages).omit({ id: true, createdAt: true });
-export const insertFriendRequestSchema = createInsertSchema(friendRequests).omit({ id: true, createdAt: true });
-
 export type User = typeof users.$inferSelect;
 export type InsertUser = z.infer<typeof insertUserSchema>;
 export type Match = typeof matches.$inferSelect;
 export type Message = typeof messages.$inferSelect;
-export type FriendRequest = typeof friendRequests.$inferSelect;
 
 export const MINECRAFT_TRAITS = [
   "build",

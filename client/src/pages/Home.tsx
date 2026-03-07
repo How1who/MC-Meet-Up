@@ -38,10 +38,16 @@ export default function Home() {
   };
 
   return (
-    <div className="min-h-screen flex flex-col items-center justify-center p-4 py-20">
+    <div className="min-h-screen flex flex-col items-center justify-center p-4 py-20 relative overflow-hidden">
       <div className="fixed top-0 left-0 right-0 h-4 bg-[#528d36] border-b-4 border-[#3c6b24] shadow-lg z-10" />
+      
+      {/* Pixel Trees */}
+      <div className="pixel-tree" style={{ left: '10%', bottom: '20%' }} />
+      <div className="pixel-tree" style={{ left: '25%', bottom: '15%', transform: 'scale(1.2)' }} />
+      <div className="pixel-tree" style={{ right: '15%', bottom: '25%', transform: 'scale(0.8)' }} />
+      <div className="pixel-tree" style={{ right: '5%', bottom: '10%' }} />
 
-      <div className="max-w-2xl w-full text-center space-y-8">
+      <div className="max-w-2xl w-full text-center space-y-8 relative z-10">
         <div className="space-y-4">
           <h1 className="text-5xl md:text-6xl text-white mc-text-shadow tracking-widest leading-tight">
             MC<br />MEETUP

@@ -44,7 +44,9 @@ export function useChatWebSocket(userId: number | null) {
 
     socket.onmessage = (e) => {
       try {
-        const { type, data } = JSON.parse(e.data);
+        const message = JSON.parse(e.data);
+        const type = message.type;
+        const data = message.payload || message.data;
 
         if (type === "matchFound") {
           const parsed = wsSchemas.receive.matchFound.parse(data);

@@ -45,13 +45,25 @@ export async function registerRoutes(
       const { senderId, receiverId } = api.friends.sendRequest.input.parse(req.body);
       const existing = await storage.getFriendRequest(senderId, receiverId);
       if (existing) {
-        return res.status(400).json({ message: "Request already sent" });
+        return res.status(400).json({ message: "Already added" });
       }
-      await storage.createFriendRequest(senderId, receiverId);
+      // Auto-accept friend requests as requested
+      const { friendRequests } = await import("@shared/schema");
+      await db.insert(friendRequests).values({ senderId, receiverId, status: 'accepted' }).returning();
       res.status(201).json({ success: true });
     } catch (err) {
-      res.status(400).json({ message: "Failed to send request" });
+      res.status(400).json({ message: "Failed to add friend" });
     }
+  });
+
+  app.get(api.friends.list.path, async (req, res) => {
+    const friends = await storage.getFriends(parseInt(req.params.userId));
+    res.json(friends);
+  });
+
+  app.get(api.matches.history.path, async (req, res) => {
+    const history = await storage.getMatchHistory(parseInt(req.params.userId));
+    res.json(history);
   });
 
   const wss = new WebSocketServer({ server: httpServer, path: '/ws' });
@@ -98,7 +110,6 @@ export async function registerRoutes(
 
             if (partnerId) {
               waitingUsers.delete(partnerId);
-              
               const match = await storage.createMatch({
                 user1Id: partnerId,
                 user2Id: currentUserId,
@@ -113,23 +124,14 @@ export async function registerRoutes(
               const u2 = await storage.getUser(currentUserId);
               
               if (partnerSocket && user1 && u2) {
-                partnerSocket.send(JSON.stringify({
-                  type: 'matchFound',
-                  payload: { matchId: match.id, partner: { id: u2.id, username: u2.username } }
-                }));
-                ws.send(JSON.stringify({
-                  type: 'matchFound',
-                  payload: { matchId: match.id, partner: { id: user1.id, username: user1.username } }
-                }));
+                const signal1 = { type: 'matchFound', payload: { matchId: match.id, partner: { id: u2.id, username: u2.username } } };
+                const signal2 = { type: 'matchFound', payload: { matchId: match.id, partner: { id: user1.id, username: user1.username } } };
+                partnerSocket.send(JSON.stringify(signal1));
+                ws.send(JSON.stringify(signal2));
               }
             }
           } else {
             waitingUsers.add(currentUserId);
-          }
-        }
-        else if (message.type === 'leaveQueue') {
-          if (currentUserId) {
-            waitingUsers.delete(currentUserId);
           }
         }
         else if (message.type === 'sendMessage') {
@@ -145,7 +147,7 @@ export async function registerRoutes(
             const partnerId = match.user1Id === payload.senderId ? match.user2Id : match.user1Id;
             if (partnerId) {
               const partnerSocket = clients.get(partnerId);
-              const messageData = {
+              const msgData = {
                 type: 'receiveMessage',
                 payload: {
                   id: dbMessage.id,
@@ -155,8 +157,22 @@ export async function registerRoutes(
                   createdAt: dbMessage.createdAt ? dbMessage.createdAt.toISOString() : new Date().toISOString()
                 }
               };
-              if (partnerSocket) partnerSocket.send(JSON.stringify(messageData));
-              ws.send(JSON.stringify(messageData));
+              if (partnerSocket) partnerSocket.send(JSON.stringify(msgData));
+              ws.send(JSON.stringify(msgData));
+            }
+          }
+        }
+        else if (message.type === 'signal') {
+          // WebRTC signaling for camera/video
+          const { matchId, signal } = payloadData;
+          const match = await storage.getMatch(matchId);
+          if (match) {
+            const partnerId = match.user1Id === currentUserId ? match.user2Id : match.user1Id;
+            if (partnerId) {
+              const partnerSocket = clients.get(partnerId);
+              if (partnerSocket) {
+                partnerSocket.send(JSON.stringify({ type: 'signal', payload: { signal, senderId: currentUserId } }));
+              }
             }
           }
         }
@@ -169,18 +185,13 @@ export async function registerRoutes(
             if (partnerId) {
               activeMatches.delete(partnerId);
               const partnerSocket = clients.get(partnerId);
-              if (partnerSocket) {
-                partnerSocket.send(JSON.stringify({
-                  type: 'partnerDisconnected',
-                  payload: { matchId: payload.matchId }
-                }));
-              }
+              if (partnerSocket) partnerSocket.send(JSON.stringify({ type: 'partnerDisconnected', payload: { matchId: payload.matchId } }));
             }
           }
           activeMatches.delete(payload.userId);
         }
       } catch (err) {
-        console.error("WebSocket message error:", err);
+        console.error("WS error:", err);
       }
     });
 
@@ -198,12 +209,7 @@ export async function registerRoutes(
             if (partnerId) {
               activeMatches.delete(partnerId);
               const partnerSocket = clients.get(partnerId);
-              if (partnerSocket) {
-                partnerSocket.send(JSON.stringify({
-                  type: 'partnerDisconnected',
-                  payload: { matchId: matchId }
-                }));
-              }
+              if (partnerSocket) partnerSocket.send(JSON.stringify({ type: 'partnerDisconnected', payload: { matchId } }));
             }
           }
         }
