@@ -14,7 +14,7 @@ export const matches = pgTable("matches", {
   id: serial("id").primaryKey(),
   user1Id: integer("user1_id").references(() => users.id),
   user2Id: integer("user2_id").references(() => users.id),
-  status: text("status").notNull().default("waiting"), // waiting, active, ended
+  status: text("status").notNull().default("waiting"),
   createdAt: timestamp("created_at").defaultNow(),
 });
 
@@ -30,7 +30,7 @@ export const friendRequests = pgTable("friend_requests", {
   id: serial("id").primaryKey(),
   senderId: integer("sender_id").references(() => users.id).notNull(),
   receiverId: integer("receiver_id").references(() => users.id).notNull(),
-  status: text("status").notNull().default("accepted"), // auto-accepted as requested
+  status: text("status").notNull().default("pending"),
   createdAt: timestamp("created_at").defaultNow(),
 });
 

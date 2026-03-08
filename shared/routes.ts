@@ -38,6 +38,34 @@ export const api = {
         400: errorSchemas.validation,
       },
     },
+    acceptRequest: {
+      method: 'POST' as const,
+      path: '/api/friends/accept' as const,
+      input: z.object({ requestId: z.number() }),
+      responses: {
+        200: z.object({ success: z.boolean() }),
+      },
+    },
+    declineRequest: {
+      method: 'POST' as const,
+      path: '/api/friends/decline' as const,
+      input: z.object({ requestId: z.number() }),
+      responses: {
+        200: z.object({ success: z.boolean() }),
+      },
+    },
+    pendingRequests: {
+      method: 'GET' as const,
+      path: '/api/friends/pending/:userId' as const,
+      responses: {
+        200: z.array(z.object({
+          id: z.number(),
+          senderId: z.number(),
+          senderName: z.string(),
+          createdAt: z.string(),
+        })),
+      },
+    },
     list: {
       method: 'GET' as const,
       path: '/api/friends/:userId' as const,
@@ -84,10 +112,13 @@ export const ws = {
     leaveQueue: z.object({ userId: z.number() }),
     sendMessage: z.object({ matchId: z.number(), senderId: z.number(), content: z.string() }),
     endMatch: z.object({ matchId: z.number(), userId: z.number() }),
+    friendMessage: z.object({ senderId: z.number(), receiverId: z.number(), content: z.string() }),
   },
   receive: {
     matchFound: z.object({ matchId: z.number(), partner: z.object({ id: z.number(), username: z.string() }) }),
     receiveMessage: z.object({ id: z.number(), matchId: z.number(), senderId: z.number(), content: z.string(), createdAt: z.string() }),
     partnerDisconnected: z.object({ matchId: z.number() }),
+    friendRequest: z.object({ requestId: z.number(), senderId: z.number(), senderName: z.string() }),
+    friendMessage: z.object({ senderId: z.number(), senderName: z.string(), content: z.string() }),
   },
 };

@@ -45,15 +45,38 @@ export async function registerRoutes(
       const { senderId, receiverId } = api.friends.sendRequest.input.parse(req.body);
       const existing = await storage.getFriendRequest(senderId, receiverId);
       if (existing) {
-        return res.status(400).json({ message: "Already added" });
+        return res.status(400).json({ message: "Already sent" });
       }
-      // Auto-accept friend requests as requested
-      const { friendRequests } = await import("@shared/schema");
-      await db.insert(friendRequests).values({ senderId, receiverId, status: 'accepted' }).returning();
+      await storage.createFriendRequest(senderId, receiverId);
       res.status(201).json({ success: true });
     } catch (err) {
-      res.status(400).json({ message: "Failed to add friend" });
+      res.status(400).json({ message: "Failed to send request" });
     }
+  });
+
+  app.post(api.friends.acceptRequest.path, async (req, res) => {
+    try {
+      const { requestId } = api.friends.acceptRequest.input.parse(req.body);
+      await storage.acceptFriendRequest(requestId);
+      res.json({ success: true });
+    } catch (err) {
+      res.status(400).json({ message: "Failed to accept" });
+    }
+  });
+
+  app.post(api.friends.declineRequest.path, async (req, res) => {
+    try {
+      const { requestId } = api.friends.declineRequest.input.parse(req.body);
+      await storage.declineFriendRequest(requestId);
+      res.json({ success: true });
+    } catch (err) {
+      res.status(400).json({ message: "Failed to decline" });
+    }
+  });
+
+  app.get(api.friends.pendingRequests.path, async (req, res) => {
+    const pending = await storage.getPendingFriendRequests(parseInt(req.params.userId));
+    res.json(pending);
   });
 
   app.get(api.friends.list.path, async (req, res) => {
@@ -124,10 +147,14 @@ export async function registerRoutes(
               const u2 = await storage.getUser(currentUserId);
               
               if (partnerSocket && user1 && u2) {
-                const signal1 = { type: 'matchFound', payload: { matchId: match.id, partner: { id: u2.id, username: u2.username } } };
-                const signal2 = { type: 'matchFound', payload: { matchId: match.id, partner: { id: user1.id, username: user1.username } } };
-                partnerSocket.send(JSON.stringify(signal1));
-                ws.send(JSON.stringify(signal2));
+                partnerSocket.send(JSON.stringify({
+                  type: 'matchFound',
+                  payload: { matchId: match.id, partner: { id: u2.id, username: u2.username } }
+                }));
+                ws.send(JSON.stringify({
+                  type: 'matchFound',
+                  payload: { matchId: match.id, partner: { id: user1.id, username: user1.username } }
+                }));
               }
             }
           } else {
@@ -162,8 +189,22 @@ export async function registerRoutes(
             }
           }
         }
+        else if (message.type === 'friendMessage') {
+          const payload = wsSchemas.send.friendMessage.parse(payloadData);
+          const receiver = clients.get(payload.receiverId);
+          if (receiver) {
+            const sender = await storage.getUser(payload.senderId);
+            receiver.send(JSON.stringify({
+              type: 'friendMessage',
+              payload: {
+                senderId: payload.senderId,
+                senderName: sender?.username || "Unknown",
+                content: payload.content
+              }
+            }));
+          }
+        }
         else if (message.type === 'signal') {
-          // WebRTC signaling for camera/video
           const { matchId, signal } = payloadData;
           const match = await storage.getMatch(matchId);
           if (match) {

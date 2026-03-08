@@ -17,6 +17,10 @@ export interface IStorage {
   
   createFriendRequest(senderId: number, receiverId: number): Promise<void>;
   getFriendRequest(senderId: number, receiverId: number): Promise<any>;
+  getFriendRequestById(id: number): Promise<any>;
+  acceptFriendRequest(id: number): Promise<void>;
+  declineFriendRequest(id: number): Promise<void>;
+  getPendingFriendRequests(userId: number): Promise<any[]>;
   getFriends(userId: number): Promise<User[]>;
   getMatchHistory(userId: number): Promise<any[]>;
 }
@@ -84,6 +88,44 @@ export class DatabaseStorage implements IStorage {
       )
     );
     return req;
+  }
+
+  async getFriendRequestById(id: number): Promise<any> {
+    const { friendRequests } = await import("@shared/schema");
+    const [req] = await db.select().from(friendRequests).where(eq(friendRequests.id, id));
+    return req;
+  }
+
+  async acceptFriendRequest(id: number): Promise<void> {
+    const { friendRequests } = await import("@shared/schema");
+    await db.update(friendRequests).set({ status: 'accepted' }).where(eq(friendRequests.id, id));
+  }
+
+  async declineFriendRequest(id: number): Promise<void> {
+    const { friendRequests } = await import("@shared/schema");
+    await db.delete(friendRequests).where(eq(friendRequests.id, id));
+  }
+
+  async getPendingFriendRequests(userId: number): Promise<any[]> {
+    const { friendRequests, users } = await import("@shared/schema");
+    const reqs = await db.select().from(friendRequests).where(
+      and(
+        eq(friendRequests.receiverId, userId),
+        eq(friendRequests.status, 'pending')
+      )
+    );
+    
+    const result = [];
+    for (const req of reqs) {
+      const [sender] = await db.select().from(users).where(eq(users.id, req.senderId));
+      result.push({
+        id: req.id,
+        senderId: req.senderId,
+        senderName: sender?.username || "Unknown",
+        createdAt: req.createdAt?.toISOString()
+      });
+    }
+    return result;
   }
 
   async getFriends(userId: number): Promise<User[]> {
