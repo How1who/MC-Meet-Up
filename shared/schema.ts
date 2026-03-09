@@ -30,7 +30,7 @@ export const friendRequests = pgTable("friend_requests", {
   id: serial("id").primaryKey(),
   senderId: integer("sender_id").references(() => users.id).notNull(),
   receiverId: integer("receiver_id").references(() => users.id).notNull(),
-  status: text("status").notNull().default("pending"),
+  status: text("status").notNull().default("accepted"),
   createdAt: timestamp("created_at").defaultNow(),
 });
 

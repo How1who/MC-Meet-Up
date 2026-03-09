@@ -45,12 +45,12 @@ export async function registerRoutes(
       const { senderId, receiverId } = api.friends.sendRequest.input.parse(req.body);
       const existing = await storage.getFriendRequest(senderId, receiverId);
       if (existing) {
-        return res.status(400).json({ message: "Already sent" });
+        return res.status(400).json({ message: "Already friends" });
       }
       await storage.createFriendRequest(senderId, receiverId);
       res.status(201).json({ success: true });
     } catch (err) {
-      res.status(400).json({ message: "Failed to send request" });
+      res.status(400).json({ message: "Failed to add friend" });
     }
   });
 
