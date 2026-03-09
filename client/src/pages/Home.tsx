@@ -28,8 +28,9 @@ export default function Home() {
       setUser(parsed);
       setView("friends");
       fetchPendingRequests(parsed.id);
+      queryClient.invalidateQueries({ queryKey: ["/api/friends", parsed.id] });
     }
-  }, []);
+  }, [queryClient]);
 
   const fetchPendingRequests = async (userId: number) => {
     try {
@@ -44,7 +45,10 @@ export default function Home() {
     try {
       await apiRequest("POST", "/api/friends/accept", { requestId });
       setPendingRequests(p => p.filter(r => r.id !== requestId));
-      if (user) queryClient.invalidateQueries({ queryKey: ["/api/friends", user.id] });
+      if (user) {
+        queryClient.invalidateQueries({ queryKey: ["/api/friends", user.id] });
+        queryClient.invalidateQueries({ queryKey: ["/api/friends/pending", user.id] });
+      }
     } catch (err) {
       console.error("Failed to accept:", err);
     }

@@ -16,7 +16,7 @@ export default function Friends({ user, onStartCall }: FriendsProps) {
   const [messages, setMessages] = useState<Array<{ senderId: number; senderName: string; content: string }>>([]);
   const scrollRef = useRef<HTMLDivElement>(null);
 
-  const { data: friends, isLoading } = useQuery({
+  const { data: friends = [], isLoading } = useQuery({
     queryKey: ["/api/friends", user.id],
     enabled: !!user.id
   });

@@ -1,6 +1,6 @@
 import { db } from "./db";
 import { users, matches, messages, type InsertUser, type User, type Match, type Message, type InsertMatch, type InsertMessage } from "@shared/schema";
-import { eq, or, and } from "drizzle-orm";
+import { eq, or, and, inArray } from "drizzle-orm";
 
 export interface IStorage {
   getUser(id: number): Promise<User | undefined>;
@@ -140,7 +140,7 @@ export class DatabaseStorage implements IStorage {
     const friendIds = friendships.map(f => f.senderId === userId ? f.receiverId : f.senderId);
     if (friendIds.length === 0) return [];
     
-    return await db.select().from(users).where(sql`${users.id} IN (${sql.join(friendIds, sql`, `)})`);
+    return await db.select().from(users).where(inArray(users.id, friendIds));
   }
 
   async getMatchHistory(userId: number): Promise<any[]> {
