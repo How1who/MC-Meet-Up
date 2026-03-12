@@ -1,8 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import { McButton, McInput, McPanel, McSpinner } from "@/components/McComponents";
+import { McButton, McInput, McSpinner } from "@/components/McComponents";
 import type { User } from "@shared/schema";
-import { Send, Video, MessageSquare } from "lucide-react";
-import { apiRequest } from "@/lib/queryClient";
+import { Send, Video } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 
 interface FriendsProps {
@@ -16,15 +15,16 @@ export default function Friends({ user, onStartCall }: FriendsProps) {
   const [messages, setMessages] = useState<Array<{ senderId: number; senderName: string; content: string }>>([]);
   const scrollRef = useRef<HTMLDivElement>(null);
 
-  const { data: friends = [], isLoading } = useQuery({
+  const { data: friends = [], isLoading, refetch } = useQuery<User[]>({
     queryKey: ["/api/friends", user.id],
-    enabled: !!user.id
+    enabled: !!user.id,
+    staleTime: 0,
+    refetchInterval: 5000,
   });
 
   const handleSend = (e: React.FormEvent) => {
     e.preventDefault();
     if (!draft.trim() || !selectedFriend) return;
-    
     const newMsg = { senderId: user.id, senderName: user.username, content: draft };
     setMessages(prev => [...prev, newMsg]);
     setDraft("");
@@ -36,56 +36,55 @@ export default function Friends({ user, onStartCall }: FriendsProps) {
     }
   }, [messages]);
 
-  if (isLoading) return <McSpinner />;
-
   return (
-    <div className="flex-1 flex gap-4 min-h-0">
+    <div className="flex-1 flex gap-4 min-h-0 overflow-hidden">
       {/* Friends List */}
       <div className="w-1/3 flex flex-col">
-        <h3 className="font-display text-sm mb-4 text-[#3c3c3c]">YOUR FRIENDS</h3>
+        <h3 className="font-display text-xs mb-4 text-[#3c3c3c]">YOUR FRIENDS</h3>
         <div className="flex-1 overflow-y-auto space-y-2">
-          {friends?.map((friend) => (
+          {isLoading && <McSpinner />}
+          {!isLoading && friends.map((friend) => (
             <button
               key={friend.id}
               onClick={() => {
                 setSelectedFriend(friend);
                 setMessages([]);
               }}
-              className={`w-full mc-panel-inset p-3 text-left font-body text-lg transition-all ${
+              className={`w-full mc-panel-inset p-3 text-left font-body text-lg transition-all border-0 ${
                 selectedFriend?.id === friend.id
-                  ? "bg-[#528d36] text-white"
-                  : "bg-[#8b8b8b] text-white hover:bg-[#9a9a9a]"
+                  ? "!bg-[#528d36] text-white"
+                  : "text-white hover:opacity-80"
               }`}
             >
               {friend.username}
             </button>
           ))}
-          {!friends?.length && (
-            <div className="text-center text-white font-body py-8">No friends yet</div>
+          {!isLoading && friends.length === 0 && (
+            <div className="mc-panel-inset p-4 text-center font-body text-xl text-gray-300">
+              No friends yet.<br />
+              <span className="text-sm">Add friends in chat!</span>
+            </div>
           )}
         </div>
       </div>
 
       {/* Chat Area */}
       {selectedFriend ? (
-        <div className="flex-1 flex flex-col">
+        <div className="flex-1 flex flex-col min-h-0">
           <div className="shrink-0 pb-2 border-b-4 border-[#8b8b8b] mb-4 flex justify-between items-center">
             <h3 className="font-display text-sm">{selectedFriend.username.toUpperCase()}</h3>
-            <McButton
-              onClick={() => onStartCall(selectedFriend)}
-              className="!py-1 !px-3 !text-xs bg-[#3498db]"
-            >
-              <Video className="w-4 h-4 mr-2" />
+            <McButton onClick={() => onStartCall(selectedFriend)} className="!py-1 !px-3 !text-xs bg-[#3498db]">
+              <Video className="w-4 h-4 mr-1" />
               CALL
             </McButton>
           </div>
 
-          <div
-            ref={scrollRef}
-            className="flex-1 overflow-y-auto mc-panel-inset p-4 space-y-3 mb-4 bg-[#2b2b2b]"
-          >
+          <div ref={scrollRef} className="flex-1 overflow-y-auto mc-panel-inset p-4 space-y-3 mb-4 bg-[#2b2b2b]">
+            {messages.length === 0 && (
+              <div className="text-center font-body text-lg text-gray-400 py-4">Say hello!</div>
+            )}
             {messages.map((msg, i) => (
-              <div key={i} className="font-body text-lg break-words">
+              <div key={i} className="font-body text-xl break-words">
                 <span className={msg.senderId === user.id ? "text-blue-400" : "text-red-400"}>
                   {msg.senderName}
                 </span>
@@ -111,7 +110,10 @@ export default function Friends({ user, onStartCall }: FriendsProps) {
         </div>
       ) : (
         <div className="flex-1 flex items-center justify-center">
-          <div className="text-center font-display text-lg text-[#3c3c3c]">SELECT A FRIEND</div>
+          <div className="text-center font-display text-sm text-[#3c3c3c]">
+            SELECT A FRIEND<br />
+            <span className="font-body text-xl mt-2 block">to chat or call</span>
+          </div>
         </div>
       )}
     </div>

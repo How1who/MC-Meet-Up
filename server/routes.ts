@@ -184,8 +184,8 @@ export async function registerRoutes(
                   createdAt: dbMessage.createdAt ? dbMessage.createdAt.toISOString() : new Date().toISOString()
                 }
               };
+              // Only send to partner — sender uses optimistic update to avoid duplicates
               if (partnerSocket) partnerSocket.send(JSON.stringify(msgData));
-              ws.send(JSON.stringify(msgData));
             }
           }
         }
