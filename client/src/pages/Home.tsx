@@ -11,9 +11,13 @@ import { FriendRequestModal } from "@/components/FriendRequestModal";
 import Friends from "./Friends";
 
 export default function Home() {
-  const [username, setUsername] = useState("");
-  const [myTraits, setMyTraits] = useState<string[]>([]);
-  const [lookingFor, setLookingFor] = useState<string[]>([]);
+  const [username, setUsername] = useState(() => localStorage.getItem("mc_saved_username") || "");
+  const [myTraits, setMyTraits] = useState<string[]>(() => {
+    try { return JSON.parse(localStorage.getItem("mc_saved_traits") || "[]"); } catch { return []; }
+  });
+  const [lookingFor, setLookingFor] = useState<string[]>(() => {
+    try { return JSON.parse(localStorage.getItem("mc_saved_looking_for") || "[]"); } catch { return []; }
+  });
   const [, setLocation] = useLocation();
   const [user, setUser] = useState<User | null>(null);
   const [view, setView] = useState<"login" | "friends">("login");
@@ -110,6 +114,11 @@ export default function Home() {
   };
 
   const handleLogout = () => {
+    if (user) {
+      localStorage.setItem("mc_saved_username", user.username);
+      localStorage.setItem("mc_saved_traits", JSON.stringify(user.traits || []));
+      localStorage.setItem("mc_saved_looking_for", JSON.stringify(user.lookingFor || []));
+    }
     sessionStorage.removeItem("mc_user");
     setUser(null);
     setView("login");

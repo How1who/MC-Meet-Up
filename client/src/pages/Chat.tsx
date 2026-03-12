@@ -86,6 +86,11 @@ export default function Chat() {
   };
 
   const handleLogout = () => {
+    if (user) {
+      localStorage.setItem("mc_saved_username", user.username);
+      localStorage.setItem("mc_saved_traits", JSON.stringify(user.traits || []));
+      localStorage.setItem("mc_saved_looking_for", JSON.stringify(user.lookingFor || []));
+    }
     sessionStorage.removeItem("mc_user");
     setLocation("/");
   };
