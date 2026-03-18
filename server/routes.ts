@@ -103,7 +103,14 @@ export async function registerRoutes(
         const message = JSON.parse(data.toString());
         const payloadData = message.payload || message.data;
         
-        if (message.type === 'joinQueue') {
+        if (message.type === 'register') {
+          const { userId } = payloadData;
+          if (userId) {
+            currentUserId = userId;
+            clients.set(currentUserId, ws);
+          }
+        }
+        else if (message.type === 'joinQueue') {
           const payload = wsSchemas.send.joinQueue.parse(payloadData);
           currentUserId = payload.userId;
           clients.set(currentUserId, ws);

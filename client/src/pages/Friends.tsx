@@ -4,6 +4,12 @@ import type { User } from "@shared/schema";
 import { Send, Video } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 
+interface FriendMessage {
+  senderId: number;
+  senderName: string;
+  content: string;
+}
+
 interface FriendsProps {
   user: User;
   onStartCall: (friend: User) => void;
@@ -12,21 +18,75 @@ interface FriendsProps {
 export default function Friends({ user, onStartCall }: FriendsProps) {
   const [selectedFriend, setSelectedFriend] = useState<User | null>(null);
   const [draft, setDraft] = useState("");
-  const [messages, setMessages] = useState<Array<{ senderId: number; senderName: string; content: string }>>([]);
+  // Map from friendId -> messages
+  const [allMessages, setAllMessages] = useState<Record<number, FriendMessage[]>>({});
+  const [wsReady, setWsReady] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const wsRef = useRef<WebSocket | null>(null);
 
-  const { data: friends = [], isLoading, refetch } = useQuery<User[]>({
+  const { data: friends = [], isLoading } = useQuery<User[]>({
     queryKey: ["/api/friends", user.id],
     enabled: !!user.id,
     staleTime: 0,
     refetchInterval: 5000,
   });
 
+  // Connect WebSocket for friend messaging
+  useEffect(() => {
+    if (!user?.id) return;
+    const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
+    const socket = new WebSocket(`${protocol}//${window.location.host}/ws`);
+
+    socket.onopen = () => {
+      // Register user ID with server so it can route friend messages to us
+      socket.send(JSON.stringify({ type: "register", data: { userId: user.id } }));
+      setWsReady(true);
+    };
+
+    socket.onmessage = (e) => {
+      try {
+        const msg = JSON.parse(e.data);
+        const data = msg.payload || msg.data;
+        if (msg.type === "friendMessage") {
+          const { senderId, senderName, content } = data;
+          setAllMessages(prev => ({
+            ...prev,
+            [senderId]: [...(prev[senderId] || []), { senderId, senderName, content }]
+          }));
+        }
+      } catch {}
+    };
+
+    socket.onclose = () => setWsReady(false);
+
+    wsRef.current = socket;
+    return () => {
+      socket.close();
+    };
+  }, [user.id]);
+
+  const currentMessages = selectedFriend ? (allMessages[selectedFriend.id] || []) : [];
+
   const handleSend = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!draft.trim() || !selectedFriend) return;
-    const newMsg = { senderId: user.id, senderName: user.username, content: draft };
-    setMessages(prev => [...prev, newMsg]);
+    if (!draft.trim() || !selectedFriend || !wsRef.current) return;
+    const content = draft.trim();
+
+    // Send via WebSocket to friend
+    wsRef.current.send(JSON.stringify({
+      type: "friendMessage",
+      data: { senderId: user.id, receiverId: selectedFriend.id, content }
+    }));
+
+    // Show optimistically for sender
+    setAllMessages(prev => ({
+      ...prev,
+      [selectedFriend.id]: [...(prev[selectedFriend.id] || []), {
+        senderId: user.id,
+        senderName: user.username,
+        content
+      }]
+    }));
     setDraft("");
   };
 
@@ -34,7 +94,7 @@ export default function Friends({ user, onStartCall }: FriendsProps) {
     if (scrollRef.current) {
       scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
     }
-  }, [messages]);
+  }, [currentMessages]);
 
   return (
     <div className="flex-1 flex gap-4 min-h-0 overflow-hidden">
@@ -43,22 +103,25 @@ export default function Friends({ user, onStartCall }: FriendsProps) {
         <h3 className="font-display text-xs mb-4 text-[#3c3c3c]">YOUR FRIENDS</h3>
         <div className="flex-1 overflow-y-auto space-y-2">
           {isLoading && <McSpinner />}
-          {!isLoading && friends.map((friend) => (
-            <button
-              key={friend.id}
-              onClick={() => {
-                setSelectedFriend(friend);
-                setMessages([]);
-              }}
-              className={`w-full mc-panel-inset p-3 text-left font-body text-lg transition-all border-0 ${
-                selectedFriend?.id === friend.id
-                  ? "!bg-[#528d36] text-white"
-                  : "text-white hover:opacity-80"
-              }`}
-            >
-              {friend.username}
-            </button>
-          ))}
+          {!isLoading && friends.map((friend) => {
+            const hasUnread = (allMessages[friend.id]?.length || 0) > 0 &&
+              selectedFriend?.id !== friend.id &&
+              allMessages[friend.id]?.some(m => m.senderId !== user.id);
+            return (
+              <button
+                key={friend.id}
+                onClick={() => { setSelectedFriend(friend); }}
+                className={`w-full mc-panel-inset p-3 text-left font-body text-lg transition-all border-0 flex justify-between items-center ${
+                  selectedFriend?.id === friend.id ? "!bg-[#528d36] text-white" : "text-white hover:opacity-80"
+                }`}
+              >
+                {friend.username}
+                {hasUnread && (
+                  <span className="w-2 h-2 bg-yellow-400 rounded-full shrink-0" />
+                )}
+              </button>
+            );
+          })}
           {!isLoading && friends.length === 0 && (
             <div className="mc-panel-inset p-4 text-center font-body text-xl text-gray-300">
               No friends yet.<br />
@@ -80,10 +143,10 @@ export default function Friends({ user, onStartCall }: FriendsProps) {
           </div>
 
           <div ref={scrollRef} className="flex-1 overflow-y-auto mc-panel-inset p-4 space-y-3 mb-4 bg-[#2b2b2b]">
-            {messages.length === 0 && (
+            {currentMessages.length === 0 && (
               <div className="text-center font-body text-lg text-gray-400 py-4">Say hello!</div>
             )}
-            {messages.map((msg, i) => (
+            {currentMessages.map((msg, i) => (
               <div key={i} className="font-body text-xl break-words">
                 <span className={msg.senderId === user.id ? "text-blue-400" : "text-red-400"}>
                   {msg.senderName}
@@ -103,7 +166,7 @@ export default function Friends({ user, onStartCall }: FriendsProps) {
               onChange={(e) => setDraft(e.target.value)}
               maxLength={500}
             />
-            <McButton type="submit" disabled={!draft.trim()} className="!px-3">
+            <McButton type="submit" disabled={!draft.trim() || !wsReady} className="!px-3">
               <Send className="w-5 h-5" />
             </McButton>
           </form>
