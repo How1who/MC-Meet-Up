@@ -2,13 +2,15 @@ import { useState, useEffect, useCallback } from "react";
 import { useLocation } from "wouter";
 import { useCreateUser } from "@/hooks/use-users";
 import { McButton, McInput, McPanel } from "@/components/McComponents";
-import { Pickaxe, Users, Bell } from "lucide-react";
+import { Pickaxe, Users, Bell, LogIn } from "lucide-react";
 import { MINECRAFT_TRAITS } from "@shared/schema";
 import type { User } from "@shared/schema";
 import { useQueryClient } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
 import { FriendRequestModal } from "@/components/FriendRequestModal";
 import Friends from "./Friends";
+import { useGoogleAuth } from "@/hooks/use-auth";
+import { SiGoogle } from "react-icons/si";
 
 export default function Home() {
   const [username, setUsername] = useState(() => localStorage.getItem("mc_saved_username") || "");
@@ -25,6 +27,14 @@ export default function Home() {
   const [showRequestModal, setShowRequestModal] = useState(false);
   const createUser = useCreateUser();
   const queryClient = useQueryClient();
+  const { googleUser, isLoading: googleLoading, login: googleLogin } = useGoogleAuth();
+
+  const loginUser = useCallback((u: User) => {
+    sessionStorage.setItem("mc_user", JSON.stringify(u));
+    setUser(u);
+    setView("friends");
+    queryClient.invalidateQueries({ queryKey: ["/api/friends", u.id] });
+  }, [queryClient]);
 
   const fetchPendingRequests = useCallback(async (userId: number) => {
     try {
@@ -39,6 +49,7 @@ export default function Home() {
     }
   }, []);
 
+  // Check sessionStorage first, then Google auth
   useEffect(() => {
     const savedUser = sessionStorage.getItem("mc_user");
     if (savedUser) {
@@ -49,7 +60,16 @@ export default function Home() {
     }
   }, [fetchPendingRequests]);
 
-  // Poll for new friend requests every 5 seconds when logged in
+  // If logged in via Google and no local session, auto-login
+  useEffect(() => {
+    if (googleLoading || user) return;
+    if (googleUser) {
+      loginUser(googleUser);
+      fetchPendingRequests(googleUser.id);
+    }
+  }, [googleUser, googleLoading, user, loginUser, fetchPendingRequests]);
+
+  // Poll for friend requests every 5 seconds
   useEffect(() => {
     if (!user) return;
     const interval = setInterval(() => fetchPendingRequests(user.id), 5000);
@@ -64,9 +84,7 @@ export default function Home() {
         if (remaining.length === 0) setShowRequestModal(false);
         return remaining;
       });
-      if (user) {
-        queryClient.invalidateQueries({ queryKey: ["/api/friends", user.id] });
-      }
+      if (user) queryClient.invalidateQueries({ queryKey: ["/api/friends", user.id] });
     } catch (err) {
       console.error("Failed to accept:", err);
     }
@@ -98,10 +116,7 @@ export default function Home() {
         traits: myTraits,
         lookingFor: lookingFor
       });
-      sessionStorage.setItem("mc_user", JSON.stringify(newUser));
-      setUser(newUser);
-      setView("friends");
-      queryClient.invalidateQueries({ queryKey: ["/api/friends", newUser.id] });
+      loginUser(newUser);
       fetchPendingRequests(newUser.id);
     } catch (error) {
       console.error("Failed to join:", error);
@@ -124,6 +139,10 @@ export default function Home() {
     setView("login");
     setPendingRequests([]);
     setShowRequestModal(false);
+    // If Google-authed, sign out from Google too
+    if (googleUser) {
+      window.location.href = "/api/logout";
+    }
   };
 
   return (
@@ -144,6 +163,25 @@ export default function Home() {
         {view === "login" ? (
           <McPanel className="p-6">
             <form onSubmit={handleJoin} className="flex flex-col gap-8">
+
+              {/* Google Login */}
+              <div className="flex flex-col gap-3">
+                <button
+                  type="button"
+                  onClick={googleLogin}
+                  className="w-full flex items-center justify-center gap-3 bg-white text-[#3c3c3c] border-4 border-[#8b8b8b] py-3 px-6 font-display text-xs hover:bg-gray-100 transition-colors active:translate-y-[2px]"
+                >
+                  <SiGoogle className="w-5 h-5 text-[#4285F4]" />
+                  SIGN IN WITH GOOGLE
+                </button>
+
+                <div className="flex items-center gap-3">
+                  <div className="flex-1 h-[2px] bg-[#8b8b8b]" />
+                  <span className="font-display text-[10px] text-[#3c3c3c]">OR</span>
+                  <div className="flex-1 h-[2px] bg-[#8b8b8b]" />
+                </div>
+              </div>
+
               <div className="space-y-2 text-left">
                 <label className="font-display text-xs text-[#3c3c3c]">USERNAME</label>
                 <McInput
@@ -202,10 +240,7 @@ export default function Home() {
                   {user?.username.toUpperCase()}
                 </h2>
                 {pendingRequests.length > 0 && (
-                  <button
-                    onClick={() => setShowRequestModal(true)}
-                    className="relative"
-                  >
+                  <button onClick={() => setShowRequestModal(true)} className="relative">
                     <Bell className="w-5 h-5 text-yellow-600" />
                     <span className="absolute -top-1 -right-1 bg-red-500 text-white text-[10px] rounded-full w-4 h-4 flex items-center justify-center font-display">
                       {pendingRequests.length}
@@ -229,7 +264,6 @@ export default function Home() {
         )}
       </div>
 
-      {/* Friend Request Popup */}
       {showRequestModal && (
         <FriendRequestModal
           requests={pendingRequests}

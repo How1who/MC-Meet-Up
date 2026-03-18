@@ -4,12 +4,34 @@ import { WebSocketServer, WebSocket } from "ws";
 import { storage } from "./storage";
 import { api, ws as wsSchemas } from "@shared/routes";
 import { z } from "zod";
+import { setupAuth, registerAuthRoutes } from "./replit_integrations/auth";
 
 export async function registerRoutes(
   httpServer: Server,
   app: Express
 ): Promise<Server> {
-  
+  await setupAuth(app);
+  registerAuthRoutes(app);
+
+  // DM history between two users
+  app.get("/api/dm/:userId/:friendId", async (req, res) => {
+    try {
+      const userId = parseInt(req.params.userId);
+      const friendId = parseInt(req.params.friendId);
+      const msgs = await storage.getDirectMessages(userId, friendId);
+      await storage.markDirectMessagesRead(friendId, userId);
+      res.json(msgs);
+    } catch (err) {
+      res.status(500).json({ message: "Failed to fetch messages" });
+    }
+  });
+
+  // Unread DM count for a user
+  app.get("/api/dm/unread/:userId", async (req, res) => {
+    const count = await storage.getUnreadCount(parseInt(req.params.userId));
+    res.json({ count });
+  });
+
   app.post(api.users.create.path, async (req, res) => {
     try {
       const input = api.users.create.input.parse(req.body);
@@ -198,8 +220,11 @@ export async function registerRoutes(
         }
         else if (message.type === 'friendMessage') {
           const payload = wsSchemas.send.friendMessage.parse(payloadData);
+          // Save to DB regardless of receiver online status
+          await storage.saveDirectMessage(payload.senderId, payload.receiverId, payload.content);
+          // Deliver in real-time if receiver is online
           const receiver = clients.get(payload.receiverId);
-          if (receiver) {
+          if (receiver && receiver.readyState === WebSocket.OPEN) {
             const sender = await storage.getUser(payload.senderId);
             receiver.send(JSON.stringify({
               type: 'friendMessage',
