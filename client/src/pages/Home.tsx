@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback } from "react";
 import { useLocation } from "wouter";
 import { useCreateUser } from "@/hooks/use-users";
 import { McButton, McInput, McPanel } from "@/components/McComponents";
-import { Pickaxe, Users, Bell, Download } from "lucide-react";
+import { Pickaxe, Users, Bell, Download, X } from "lucide-react";
 import { MINECRAFT_TRAITS } from "@shared/schema";
 import type { User } from "@shared/schema";
 import { useQueryClient } from "@tanstack/react-query";
@@ -26,6 +26,7 @@ export default function Home() {
   const [pendingRequests, setPendingRequests] = useState<any[]>([]);
   const [showRequestModal, setShowRequestModal] = useState(false);
   const [installPrompt, setInstallPrompt] = useState<any>(null);
+  const [showInstallTip, setShowInstallTip] = useState(false);
   const createUser = useCreateUser();
   const queryClient = useQueryClient();
   const { googleUser, isLoading: googleLoading, login: googleLogin } = useGoogleAuth();
@@ -38,10 +39,13 @@ export default function Home() {
   }, []);
 
   const handleInstall = async () => {
-    if (!installPrompt) return;
-    installPrompt.prompt();
-    const { outcome } = await installPrompt.userChoice;
-    if (outcome === "accepted") setInstallPrompt(null);
+    if (installPrompt) {
+      installPrompt.prompt();
+      const { outcome } = await installPrompt.userChoice;
+      if (outcome === "accepted") setInstallPrompt(null);
+    } else {
+      setShowInstallTip(prev => !prev);
+    }
   };
 
   const loginUser = useCallback((u: User) => {
@@ -175,15 +179,28 @@ export default function Home() {
           MC<br />MEETUP
         </h1>
 
-        {installPrompt && (
+        <div className="flex flex-col items-center gap-2">
           <button
             onClick={handleInstall}
-            className="inline-flex items-center gap-2 bg-[#528d36] border-4 border-[#3c6b24] text-white font-display text-[10px] px-4 py-2 hover:bg-[#3c6b24] transition-colors active:translate-y-[2px] shadow-lg"
+            className="inline-flex items-center gap-2 bg-[#528d36] border-4 border-[#3c6b24] text-white font-display text-[10px] px-5 py-2 hover:bg-[#3c6b24] transition-colors active:translate-y-[2px] shadow-lg"
           >
             <Download className="w-4 h-4" />
             INSTALL APP
           </button>
-        )}
+
+          {showInstallTip && (
+            <div className="relative bg-white border-4 border-[#8b8b8b] p-3 max-w-xs text-left shadow-lg">
+              <button onClick={() => setShowInstallTip(false)} className="absolute top-1 right-1 text-gray-400 hover:text-gray-700">
+                <X className="w-4 h-4" />
+              </button>
+              <p className="font-display text-[9px] text-[#3c3c3c] leading-5">
+                <span className="text-[#528d36]">Chrome/Edge:</span> Click the install icon in the address bar (⊕), or open the browser menu → "Install MC MeetUp"<br /><br />
+                <span className="text-[#3498db]">iPhone/iPad:</span> Tap Share → "Add to Home Screen"<br /><br />
+                <span className="text-[#8b8b8b]">Note:</span> Use the published link, not this preview.
+              </p>
+            </div>
+          )}
+        </div>
 
         {view === "login" ? (
           <McPanel className="p-6">
