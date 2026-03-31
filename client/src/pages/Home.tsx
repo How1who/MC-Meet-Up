@@ -179,32 +179,19 @@ export default function Home() {
           MC<br />MEETUP
         </h1>
 
-        <div className="flex flex-col items-center gap-2">
-          <button
-            onClick={handleInstall}
-            className="inline-flex items-center gap-2 bg-[#528d36] border-4 border-[#3c6b24] text-white font-display text-[10px] px-5 py-2 hover:bg-[#3c6b24] transition-colors active:translate-y-[2px] shadow-lg"
-          >
-            <Download className="w-4 h-4" />
-            INSTALL APP
-          </button>
-
-          {showInstallTip && (
-            <div className="relative bg-white border-4 border-[#8b8b8b] p-3 max-w-xs text-left shadow-lg">
-              <button onClick={() => setShowInstallTip(false)} className="absolute top-1 right-1 text-gray-400 hover:text-gray-700">
-                <X className="w-4 h-4" />
-              </button>
-              <p className="font-display text-[9px] text-[#3c3c3c] leading-5">
-                <span className="text-[#528d36]">Chrome/Edge:</span> Click the install icon in the address bar (⊕), or open the browser menu → "Install MC MeetUp"<br /><br />
-                <span className="text-[#3498db]">iPhone/iPad:</span> Tap Share → "Add to Home Screen"<br /><br />
-                <span className="text-[#8b8b8b]">Note:</span> Use the published link, not this preview.
-              </p>
-            </div>
-          )}
-        </div>
-
         {view === "login" ? (
           <McPanel className="p-6">
             <form onSubmit={handleJoin} className="flex flex-col gap-8">
+
+              {/* Install App button */}
+              <button
+                type="button"
+                onClick={handleInstall}
+                className="w-full flex items-center justify-center gap-3 bg-[#528d36] border-4 border-[#3c6b24] text-white font-display text-xs py-3 px-6 hover:bg-[#3c6b24] transition-colors active:translate-y-[2px]"
+              >
+                <Download className="w-5 h-5" />
+                INSTALL APP
+              </button>
 
               {/* Google Login */}
               <div className="flex flex-col gap-3">
@@ -313,6 +300,48 @@ export default function Home() {
           onDecline={handleDeclineRequest}
           onClose={() => setShowRequestModal(false)}
         />
+      )}
+
+      {/* Install instructions modal */}
+      {showInstallTip && (
+        <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4">
+          <div className="bg-[#c6c6c6] border-4 border-[#8b8b8b] max-w-sm w-full shadow-2xl" style={{ boxShadow: "inset -2px -4px 0 #373737, inset 2px 2px 0 #fff" }}>
+            <div className="bg-[#3c6b24] px-4 py-2 flex items-center justify-between">
+              <span className="font-display text-[10px] text-white">INSTALL MC MEETUP</span>
+              <button onClick={() => setShowInstallTip(false)} className="text-white hover:text-gray-300">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="p-5 space-y-4">
+              <div className="flex items-center gap-3">
+                <img src="/icons/icon-72.png" alt="MC MeetUp" className="w-12 h-12 border-2 border-[#8b8b8b]" />
+                <div>
+                  <p className="font-display text-xs text-[#1a1a1a]">MC MeetUp</p>
+                  <p className="font-body text-lg text-[#555]">mcmeetup.replit.app</p>
+                </div>
+              </div>
+              <p className="font-body text-xl text-[#3c3c3c]">Install this app on your device for quick access anytime.</p>
+              <div className="space-y-2">
+                <p className="font-display text-[9px] text-[#528d36]">ON PC (CHROME OR EDGE):</p>
+                <p className="font-body text-lg text-[#3c3c3c]">Click the ⊕ icon in the address bar, or go to browser menu → "Install MC MeetUp"</p>
+              </div>
+              <div className="space-y-2">
+                <p className="font-display text-[9px] text-[#3498db]">ON IPHONE / IPAD:</p>
+                <p className="font-body text-lg text-[#3c3c3c]">Open in Safari → tap Share → "Add to Home Screen"</p>
+              </div>
+              <div className="space-y-2">
+                <p className="font-display text-[9px] text-[#e67e22]">ON ANDROID:</p>
+                <p className="font-body text-lg text-[#3c3c3c]">Open in Chrome → tap menu → "Add to Home Screen" or "Install app"</p>
+              </div>
+              <button
+                onClick={() => setShowInstallTip(false)}
+                className="w-full bg-[#8b8b8b] border-2 border-[#373737] text-white font-display text-[10px] py-2 hover:bg-[#6b6b6b] transition-colors"
+              >
+                CLOSE
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );
