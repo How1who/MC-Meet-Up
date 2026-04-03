@@ -3,6 +3,7 @@ import { registerRoutes } from "./routes";
 import { serveStatic } from "./static";
 import { createServer } from "http";
 import http from "http";
+import { pool } from "./db";
 
 const app = express();
 const httpServer = createServer(app);
@@ -30,7 +31,6 @@ export function log(message: string, source = "express") {
     second: "2-digit",
     hour12: true,
   });
-
   console.log(`${formattedTime} [${source}] ${message}`);
 }
 
@@ -59,24 +59,39 @@ app.use((req, res, next) => {
   next();
 });
 
-// Health check — used by keep-alive and uptime monitors
+// Health check
 app.get("/api/health", (_req, res) => {
   res.json({ status: "ok", ts: Date.now() });
 });
 
+// Wake the Neon DB and wait until it's ready — retries for up to 30 s
+async function warmDatabase(): Promise<void> {
+  for (let attempt = 1; attempt <= 10; attempt++) {
+    try {
+      const client = await pool.connect();
+      await client.query("SELECT 1");
+      client.release();
+      log("database ready");
+      return;
+    } catch (err: any) {
+      log(`db warm-up attempt ${attempt}/10: ${err.message}`);
+      await new Promise((r) => setTimeout(r, 3000));
+    }
+  }
+  log("database did not respond in time — starting anyway");
+}
+
 (async () => {
+  // Always warm the DB first so the first user requests never hit a sleeping endpoint
+  await warmDatabase();
+
   await registerRoutes(httpServer, app);
 
   app.use((err: any, _req: Request, res: Response, next: NextFunction) => {
     const status = err.status || err.statusCode || 500;
     const message = err.message || "Internal Server Error";
-
     console.error("Internal Server Error:", err);
-
-    if (res.headersSent) {
-      return next(err);
-    }
-
+    if (res.headersSent) return next(err);
     return res.status(status).json({ message });
   });
 
@@ -93,11 +108,11 @@ app.get("/api/health", (_req, res) => {
     () => {
       log(`serving on port ${port}`);
 
-      // Keep-alive: ping ourselves every 4 minutes so the server never sleeps
+      // Keep-alive: ping ourselves every 4 minutes so Neon never sleeps
       if (process.env.NODE_ENV === "production") {
         setInterval(() => {
           http.get(`http://localhost:${port}/api/health`, (res) => {
-            res.resume(); // drain response
+            res.resume();
           }).on("error", () => {});
         }, 4 * 60 * 1000);
       }
