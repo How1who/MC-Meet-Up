@@ -1,6 +1,27 @@
 import { build as esbuild } from "esbuild";
 import { build as viteBuild } from "vite";
 import { rm, readFile } from "fs/promises";
+import pg from "pg";
+
+// Wake up the Neon DB before the build so db:push doesn't fail with
+// "endpoint disabled" during deployment.
+async function wakeDatabase() {
+  if (!process.env.DATABASE_URL) return;
+  const client = new pg.Client({ connectionString: process.env.DATABASE_URL });
+  for (let attempt = 1; attempt <= 5; attempt++) {
+    try {
+      await client.connect();
+      await client.query("SELECT 1");
+      await client.end();
+      console.log("database is awake");
+      return;
+    } catch (err: any) {
+      console.log(`db wake attempt ${attempt}/5: ${err.message}`);
+      await new Promise((r) => setTimeout(r, 3000));
+    }
+  }
+  console.warn("could not wake database — continuing anyway");
+}
 
 // server deps to bundle to reduce openat(2) syscalls
 // which helps cold start times
@@ -33,6 +54,8 @@ const allowlist = [
 ];
 
 async function buildAll() {
+  await wakeDatabase();
+
   await rm("dist", { recursive: true, force: true });
 
   console.log("building client...");
