@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback } from "react";
 import { useLocation } from "wouter";
 import { useCreateUser } from "@/hooks/use-users";
 import { McButton, McInput, McPanel } from "@/components/McComponents";
-import { Pickaxe, Users, Bell, Download } from "lucide-react";
+import { Pickaxe, Users, Bell, LogIn } from "lucide-react";
 import { MINECRAFT_TRAITS } from "@shared/schema";
 import type { User } from "@shared/schema";
 import { useQueryClient } from "@tanstack/react-query";
@@ -25,24 +25,9 @@ export default function Home() {
   const [view, setView] = useState<"login" | "friends">("login");
   const [pendingRequests, setPendingRequests] = useState<any[]>([]);
   const [showRequestModal, setShowRequestModal] = useState(false);
-  const [installPrompt, setInstallPrompt] = useState<any>(null);
   const createUser = useCreateUser();
   const queryClient = useQueryClient();
   const { googleUser, isLoading: googleLoading, login: googleLogin } = useGoogleAuth();
-
-  // Capture the browser's install prompt
-  useEffect(() => {
-    const handler = (e: Event) => { e.preventDefault(); setInstallPrompt(e); };
-    window.addEventListener("beforeinstallprompt", handler);
-    return () => window.removeEventListener("beforeinstallprompt", handler);
-  }, []);
-
-  const handleInstall = async () => {
-    if (!installPrompt) return;
-    installPrompt.prompt();
-    const { outcome } = await installPrompt.userChoice;
-    if (outcome === "accepted") setInstallPrompt(null);
-  };
 
   const loginUser = useCallback((u: User) => {
     sessionStorage.setItem("mc_user", JSON.stringify(u));
@@ -174,14 +159,6 @@ export default function Home() {
         <h1 className="text-5xl md:text-6xl text-white mc-text-shadow tracking-widest leading-tight">
           MC<br />MEETUP
         </h1>
-
-        <button
-          onClick={handleInstall}
-          className="inline-flex items-center gap-2 bg-[#528d36] border-4 border-[#3c6b24] text-white font-display text-[10px] px-5 py-2 hover:bg-[#3c6b24] transition-colors active:translate-y-[2px] shadow-lg"
-        >
-          <Download className="w-4 h-4" />
-          INSTALL APP
-        </button>
 
         {view === "login" ? (
           <McPanel className="p-6">
